@@ -18,8 +18,9 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 GEREKSIZ = {"ve", "ile", "bir", "bu", "için", "olan", "gibi", "daha", "çok", "ise", "her", "veya",
             "ama", "da", "de", "ki", "mi", "olarak", "göre", "the", "and", "of", "to", "in", "is", "for"}
 # Bir sayfada bu ifadeler varsa ve metin kısaysa, muhtemelen engel/hata sayfasıdır
-ENGEL_IZLERI = ("too many requests", "error: 429", "access denied", "403 forbidden",
-                "captcha", "are you a robot", "unusual traffic", "request blocked")
+ENGEL_IZLERI = ("too many requests", "error: 429", "access denied", "403 forbidden", "captcha",
+                "are you a robot", "unusual traffic", "request blocked", "edgesuite", "reference #",
+                "just a moment", "attention required", "enable javascript and cookies", "cloudflare")
 # Gemini, Groq ve OpenAI aynı yöntemle konuşulur; sadece adres ve model adı değişir.
 # Model adları zamanla değişir: hata alırsan sağlayıcının sitesinden güncel adı bulup yaz.
 SAGLAYICILAR = {
@@ -81,9 +82,12 @@ def cek(isim, fonksiyon, url):
     baslangic = time.time()
     try:
         metin = temizle(fonksiyon(url))
-        hata = "" if len(metin) >= 40 else "Metin boş geldi (sayfa JavaScript ile yükleniyor olabilir)"
-        if not hata and len(metin) < 1500 and any(k in metin.lower() for k in ENGEL_IZLERI):
+        if len(metin) < 1500 and any(k in metin.lower() for k in ENGEL_IZLERI):
             hata = "Site bizi engelledi (hata sayfası geldi). Başka bir URL dene."
+        elif len(metin) < 150:
+            hata = "Çok az metin geldi (sayfa JavaScript ile yükleniyor ya da engelliyor olabilir)"
+        else:
+            hata = ""
     except Exception as e:
         metin, hata = "", f"{type(e).__name__}: {str(e)[:120]}"
     return {"isim": isim, "metin": metin, "sure": round(time.time() - baslangic, 1), "hata": hata}
@@ -155,6 +159,16 @@ if st.button("Çek ve Karşılaştır", type="primary") and url.strip():
             sonuclar.append(cek("Selenium", yontem_selenium, url))
     st.session_state["sonuclar"] = sonuclar
     st.session_state["llm"] = None
+
+with st.expander("Site engelliyorsa: metni kendim yapıştırayım"):
+    elle = st.text_area("Analiz edilecek metin", height=150)
+    if st.button("Bu metni analiz et"):
+        if len(elle.strip()) < 150:
+            st.warning("En az birkaç cümlelik metin yapıştır.")
+        else:
+            st.session_state["sonuclar"] = [{"isim": "Elle yapıştırılan metin", "metin": elle.strip(),
+                                             "sure": 0.0, "hata": ""}]
+            st.session_state["llm"] = None
 
 sonuclar = st.session_state.get("sonuclar")
 if sonuclar:
