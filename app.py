@@ -17,6 +17,9 @@ st.set_page_config(page_title="Akıllı Kaynak Asistanı", page_icon="⚡", layo
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36"}
 GEREKSIZ = {"ve", "ile", "bir", "bu", "için", "olan", "gibi", "daha", "çok", "ise", "her", "veya",
             "ama", "da", "de", "ki", "mi", "olarak", "göre", "the", "and", "of", "to", "in", "is", "for"}
+# Bir sayfada bu ifadeler varsa ve metin kısaysa, muhtemelen engel/hata sayfasıdır
+ENGEL_IZLERI = ("too many requests", "error: 429", "access denied", "403 forbidden",
+                "captcha", "are you a robot", "unusual traffic", "request blocked")
 # Gemini, Groq ve OpenAI aynı yöntemle konuşulur; sadece adres ve model adı değişir.
 # Model adları zamanla değişir: hata alırsan sağlayıcının sitesinden güncel adı bulup yaz.
 SAGLAYICILAR = {
@@ -79,6 +82,8 @@ def cek(isim, fonksiyon, url):
     try:
         metin = temizle(fonksiyon(url))
         hata = "" if len(metin) >= 40 else "Metin boş geldi (sayfa JavaScript ile yükleniyor olabilir)"
+        if not hata and len(metin) < 1500 and any(k in metin.lower() for k in ENGEL_IZLERI):
+            hata = "Site bizi engelledi (hata sayfası geldi). Başka bir URL dene."
     except Exception as e:
         metin, hata = "", f"{type(e).__name__}: {str(e)[:120]}"
     return {"isim": isim, "metin": metin, "sure": round(time.time() - baslangic, 1), "hata": hata}
@@ -137,9 +142,9 @@ with st.sidebar:
     anahtar = st.text_input("API anahtarı", type="password", value=gizli).strip()
     st.caption("Anahtar yoksa yerel özet yine çalışır.")
 
-url = st.text_input("Web sayfası adresi (URL)", value="https://tr.wikipedia.org/wiki/Yapay_zek%C3%A2")
+url = st.text_input("Web sayfası adresi (URL)", value="https://quotes.toscrape.com/js/")
 selenium_ac = st.checkbox("Selenium'u da çalıştır (yavaş, ama JavaScript sayfalarını okur)", value=True)
-st.caption("Deneme: quotes.toscrape.com/js/ → BeautifulSoup boş döner, Selenium içeriği alır.")
+st.caption("Deneme: quotes.toscrape.com/js/ → BeautifulSoup boş döner, Selenium içeriği alır. Vikipedi gibi bazı siteler sunucu isteklerini engeller.")
 
 if st.button("Çek ve Karşılaştır", type="primary") and url.strip():
     if not url.startswith("http"):
